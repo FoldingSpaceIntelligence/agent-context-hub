@@ -101,8 +101,8 @@ Notification-level `status` is `delivered` only when every delivery is terminal.
 
 ## Security and persistence notes
 
-- Company bearer tokens, device tokens, network invitation codes, enrollment codes, pairing codes and stored Feishu subjects are hashed with SHA-256. OAuth access tokens are used once and never persisted.
-- Real Feishu `open_id` / `union_id` mapping is stored server-side for identity matching/future delivery, but is omitted from directory/member API responses. `identityLinked` is exposed instead.
+- Company bearer tokens, device tokens, network invitation codes, enrollment codes, pairing codes and Feishu subject-match hashes are stored as SHA-256 hashes. OAuth access tokens are used once and never persisted.
+- Real Feishu `open_id` / `union_id` mapping is additionally stored server-side for identity matching and future delivery, but is omitted from directory/member API responses. `identityLinked` is exposed instead.
 - Network isolation covers members, organization structure, bots, devices, invitations, context, links, messages, notifications and tokens. Cross-network IDs are not addressable.
 - v0.2 state files migrate automatically to v0.3 (existing humans get memberships where an owner/company can be inferred; notifications get deliveries). Back up `state.json` before a version upgrade.
 - This is a trusted-server prototype: data is not end-to-end encrypted, and JSON-file storage is single-process. For production use a database, backups, rate limits, audit logs, secret manager, token revocation/refresh and TLS-only ingress.
