@@ -1,6 +1,6 @@
 {
   "name": "@foldingspaceintelligence/agent-context-hub",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "Agent Context Hub: networks, organization graph, Feishu identities, bots, passports and notification channel queues for Agent Companies.",

@@ -118,6 +118,7 @@ Company bearer tokens have scopes granted at join. Creator organization tokens a
 - Only the organization admin can update its name/about, departments, memberships' placement/manager/preferences, bots, and enrollment codes.
 - Network creation/invites remain network-admin operations.
 - Device enrollment is public only with a valid one-time organization-bound code and successful Feishu OAuth.
+- A human login flow (`action:"login"`) issues a read-only human bearer with `context:read`, `directory:read`, `messages:read`. It can read `/v1/organizations`, `/v1/context`, `/v1/overview`, etc. Current phase intentionally has no finer read isolation: any Feishu-authenticated reader in a network can see all organization graphs and shared context there. Human tokens cannot write context, manage organizations, invite, or pair devices. A single-network hub selects that network automatically; a multi-network hub requires `networkId` from `GET /v1/networks`.
 
 ## State and migration
 

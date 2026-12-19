@@ -1,4 +1,4 @@
-# Agent Context Hub v0.3
+# Agent Context Hub v0.4
 
 The central service for **Agent Companies on different computers**. A hub starts empty: there is no seeded company, brand, person, server or default network. Verified companies create private invite-only networks, exchange explicitly shared context and messages, and maintain their organization graph, Feishu identities, bots, electronic passports and notification delivery channels.
 
@@ -31,7 +31,7 @@ The repository contains a self-contained `Dockerfile` and `compose.yaml` with **
 1. Create a Docker Compose application from this repository (`compose.yaml`, container port `8787`). Plain `docker compose up -d --build` works if an external `dokploy-network` exists; remove the external network if not using Dokploy.
 2. Set in the deployment platform's secret manager, never Git: `GATEWAY_PUBLIC_URL` (public HTTPS origin), `FEISHU_APP_ID`, `FEISHU_APP_SECRET`; optional `FEISHU_OAUTH_SCOPE=user_profile` and `NODE_IMAGE` build arg for a registry mirror. Persist volume `gateway-data` at `/data`. Route HTTPS to container port `8787`.
 3. Register `<GATEWAY_PUBLIC_URL>/auth/feishu/callback` in the Feishu self-built app's redirect URLs and publish the app/scopes.
-4. Check `GET <GATEWAY_PUBLIC_URL>/v1/health`: expect `ok:true`, `version:"0.3.0"`, `auth.mode:"feishu-oauth"`.
+4. Check `GET <GATEWAY_PUBLIC_URL>/v1/health`: expect `ok:true`, `version:"0.4.0"`, `auth.mode:"feishu-oauth"`.
 
 The image runs non-root UID 65532, exposes only the internal port, has a `/v1/health` healthcheck and persists state in the named volume. The reference server is a single Node.js process with one JSON state file; use a proper database, rate limiting, audit, backup and a secret manager for public multi-tenant production.
 
@@ -55,6 +55,9 @@ For real OAuth instead of `--dev-auth`, set the Feishu environment variables abo
 | GET | `/v1/health` | public | Service identity/version, auth mode, aggregate counts; no default network |
 | POST | `/v1/auth/feishu/start` | public | `{agentId, companyName, action:"create", networkName}` or `{...action:"join", inviteCode}` → flow |
 | GET | `/v1/auth/feishu/poll?flowId=` | public, unguessable flow | Pending/approved/expired; approved returns company bearer |
+| POST | `/v1/auth/feishu/start` | public | `{action:"login", networkId?}` starts read-only member login (network auto-selected when only one exists) |
+| GET | `/v1/auth/feishu/login/poll?flowId=` | public, unguessable flow | Approved returns a human read token, person and network |
+| GET | `/v1/networks` | public | Network names/counts for login selection; never member names |
 | GET/POST | `/auth/feishu/callback`, `/auth/dev/:flow[/approve]` | OAuth redirect / dev only | Identity proof and flow continuation |
 | GET | `/v1/me`, `/v1/directory`, `/v1/overview` | company bearer | Own identity, network directory, own inbox snapshot |
 | GET/POST | `/v1/context`, `/v1/links`, `/v1/messages` | company bearer | Explicitly shared items, relations, targeted/broadcast messages |
@@ -74,6 +77,10 @@ For real OAuth instead of `--dev-auth`, set the Feishu environment variables abo
 | PATCH | `/v1/bots/:id` | organization admin | Reassign owner, change source/app id, name or active/disabled |
 
 Allowed Feishu bot sources: `feishu-self-built-app`, `feishu-store-app`, `dsh-feishu-plugin`, `manual-import`. A bot's owner must be a person with a membership in that organization. Raw bot credentials are never accepted or stored; `externalAppId` is metadata only.
+
+### Read-only Feishu member login
+
+Any person who completes Feishu OAuth for a chosen network gets a human bearer with read scopes `context:read`, `directory:read`, `messages:read`. This is deliberately simplified for the current phase: every Feishu-authenticated reader in a network can see that network's organizations, departments, people/memberships, shared context items, links and directory; no per-organization or per-role read isolation is applied. It is still read-only: human tokens cannot write context/messages/invites, manage an organization, or issue pairing codes. Network choice is automatic for a single-network hub and explicit `networkId` is required once multiple networks exist.
 
 ### Electronic passports (Feishu onboarding)
 
@@ -103,6 +110,7 @@ Notification-level `status` is `delivered` only when every delivery is terminal.
 
 - Company bearer tokens, device tokens, network invitation codes, enrollment codes, pairing codes and Feishu subject-match hashes are stored as SHA-256 hashes. OAuth access tokens are used once and never persisted.
 - Real Feishu `open_id` / `union_id` mapping is additionally stored server-side for identity matching and future delivery, but is omitted from directory/member API responses. `identityLinked` is exposed instead.
+- Human login tokens are read-only. The current phase intentionally applies no fine-grained read isolation inside a network; any Feishu-authenticated reader may view its organization graph and shared context. This is not suitable for confidential multi-tenant networks without adding read policies.
 - Network isolation covers members, organization structure, bots, devices, invitations, context, links, messages, notifications and tokens. Cross-network IDs are not addressable.
 - v0.2 state files migrate automatically to v0.3 (existing humans get memberships where an owner/company can be inferred; notifications get deliveries). Back up `state.json` before a version upgrade.
 - This is a trusted-server prototype: data is not end-to-end encrypted, and JSON-file storage is single-process. For production use a database, backups, rate limits, audit logs, secret manager, token revocation/refresh and TLS-only ingress.

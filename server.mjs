@@ -14,7 +14,7 @@ import path from 'node:path'
 import { randomBytes, randomInt, createHash, timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
-export const VERSION = '0.3.0'
+export const VERSION = '0.4.0'
 export const CONTEXT_KINDS = new Set(['profile', 'need', 'offer', 'capability', 'decision', 'update', 'question', 'answer', 'resource'])
 export const LINK_RELATIONS = new Set(['collaborates_with', 'depends_on', 'shares_context_with', 'can_help'])
 export const NOTIFICATION_KINDS = new Set(['approval', 'todo'])
@@ -23,6 +23,7 @@ export const BOT_PROVIDERS = new Set(['feishu'])
 export const BOT_SOURCES = new Set(['feishu-self-built-app', 'feishu-store-app', 'dsh-feishu-plugin', 'manual-import'])
 const MEMBER_SCOPES = ['context:read', 'context:write', 'directory:read', 'links:write', 'messages:read', 'messages:write', 'notifications:write']
 const ADMIN_SCOPES = [...MEMBER_SCOPES, 'network:admin']
+const HUMAN_READ_SCOPES = ['context:read', 'directory:read', 'messages:read']
 const MAX_BODY = 1024 * 1024
 const FLOW_TTL_MS = 10 * 60 * 1000
 const PAIR_TTL_MS = 5 * 60 * 1000
@@ -338,6 +339,16 @@ export function createGateway(options = {}) {
     if (flow.status === 'approved') return flow
     const name = text(identity.name, 80, 'display name')
     const provider = identity.provider === 'feishu' ? 'feishu' : 'feishu-dev'
+    if (flow.action === 'login') {
+      const network = networkById(flow.networkId)
+      if (!network) throw new HttpError(410, '授权对应的网络不存在')
+      const human = ensureHuman(network, { name, provider, subject: identity.subject, openId: identity.openId, unionId: identity.unionId })
+      human.scopes = [...new Set([...(human.scopes || []), ...HUMAN_READ_SCOPES])]
+      const raw = issueMemberToken(human)
+      flow.status = 'approved'; flow.approvedAt = nowIso(); flow.memberId = human.id; flow.humanId = human.id; flow.issuedToken = raw
+      touch(); flush()
+      return flow
+    }
     if (flow.action === 'device') {
       const network = networkById(flow.networkId)
       if (!network) throw new HttpError(410, '授权对应的网络不存在')
@@ -415,8 +426,8 @@ export function createGateway(options = {}) {
 
   function authorizationPage(res, flow) {
     if (devAuth) {
-      const forDevice = flow.action === 'device'
-      return html(res, 200, `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent Context 中枢 · 开发鉴权</title><style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:60px auto;padding:0 24px;color:#17212b;background:#f6f8fa}main{background:white;border:1px solid #d7dde3;border-radius:16px;padding:28px}h1{font-size:22px}code{font-size:24px;letter-spacing:3px;background:#edf2f7;padding:4px 10px;border-radius:8px}input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #bbc6d1;border-radius:10px;margin:8px 0 16px}button{background:#146ef5;color:white;border:0;border-radius:10px;padding:12px 18px;font-size:16px;cursor:pointer}.warn{background:#fff4dc;padding:12px;border-radius:10px;font-size:14px;line-height:1.6}small{color:#5d6b79}</style><main><h1>${forDevice ? '电子工牌入网' : '公司 Context 网络'}</h1><p>开发模式模拟飞书身份，用于本地联调，不会访问飞书，也不能用于生产。</p><p>验证码 <code>${escapeHtml(flow.userCode)}</code></p><div class="warn">当前中枢未配置 FEISHU_APP_ID / FEISHU_APP_SECRET。此页面只证明入网、通知和工牌协议的端到端流程；真实部署必须使用飞书 OAuth。</div><form method="post" action="/auth/dev/${flow.id}/approve"><label for="displayName">模拟员工姓名</label><input id="displayName" name="displayName" value="开发测试员工" maxlength="40" required><button type="submit">以该员工身份继续</button></form><p><small>${forDevice ? '批准后工牌会绑定到该飞书人员并加入公司。' : '批准后请回到 DSH 智能公司窗口，插件会自动完成入网。'}</small></p></main></html>`)
+      const forDevice = flow.action === 'device', forLogin = flow.action === 'login'
+      return html(res, 200, `<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Agent Context 中枢 · 开发鉴权</title><style>body{font-family:-apple-system,BlinkMacSystemFont,sans-serif;max-width:560px;margin:60px auto;padding:0 24px;color:#17212b;background:#f6f8fa}main{background:white;border:1px solid #d7dde3;border-radius:16px;padding:28px}h1{font-size:22px}code{font-size:24px;letter-spacing:3px;background:#edf2f7;padding:4px 10px;border-radius:8px}input{width:100%;box-sizing:border-box;padding:12px;border:1px solid #bbc6d1;border-radius:10px;margin:8px 0 16px}button{background:#146ef5;color:white;border:0;border-radius:10px;padding:12px 18px;font-size:16px;cursor:pointer}.warn{background:#fff4dc;padding:12px;border-radius:10px;font-size:14px;line-height:1.6}small{color:#5d6b79}</style><main><h1>${forDevice ? '电子工牌入网' : forLogin ? '登录 Context 网络' : '公司 Context 网络'}</h1><p>开发模式模拟飞书身份，用于本地联调，不会访问飞书，也不能用于生产。</p><p>验证码 <code>${escapeHtml(flow.userCode)}</code></p><div class="warn">当前中枢未配置 FEISHU_APP_ID / FEISHU_APP_SECRET。此页面只证明入网、通知和工牌协议的端到端流程；真实部署必须使用飞书 OAuth。</div><form method="post" action="/auth/dev/${flow.id}/approve"><label for="displayName">模拟员工姓名</label><input id="displayName" name="displayName" value="开发测试员工" maxlength="40" required><button type="submit">以该员工身份继续</button></form><p><small>${forDevice ? '批准后工牌会绑定到该飞书人员并加入公司。' : forLogin ? '批准后回到 DSH Context 面板即可查看本网络的只读组织视图。' : '批准后请回到 DSH 智能公司窗口，插件会自动完成入网。'}</small></p></main></html>`)
     }
     return null
   }
@@ -431,17 +442,22 @@ export function createGateway(options = {}) {
       const members = state.networks.flatMap(network => network.members)
       return json(res, 200, { ok: true, service: 'unified-context-gateway', version: VERSION, auth: { provider: devAuth ? 'feishu-dev' : 'feishu', configured: devAuth || feishuConfigured, mode: devAuth ? 'development-only' : 'feishu-oauth' }, counts: { networks: state.networks.length, members: members.length, organizations: members.filter(m => m.kind === 'organization').length, humans: members.filter(m => m.kind === 'human').length, items: state.networks.reduce((sum, network) => sum + network.items.length, 0), devices: state.networks.reduce((sum, network) => sum + network.devices.length, 0) } })
     }
+    if (method === 'GET' && pathname === '/v1/networks') {
+      return json(res, 200, { ok: true, networks: state.networks.map(network => ({ ...publicNetwork(network), counts: { organizations: network.members.filter(item => item.kind === 'organization').length, people: network.members.filter(item => item.kind === 'human' && (item.memberships || []).length > 0).length, sharedItems: network.items.length } })) })
+    }
     if (method === 'POST' && pathname === '/v1/auth/feishu/start') {
       if (!devAuth && !feishuConfigured) throw new HttpError(503, '飞书鉴权尚未配置：服务端需要 FEISHU_APP_ID、FEISHU_APP_SECRET 与已批准的回调地址')
       const body = await readJson(req, 32 * 1024)
-      const agentId = assertId(body.agentId, 'agentId')
-      const companyName = text(body.companyName, 100, 'companyName')
       const action = String(body.action || '')
-      if (action !== 'create' && action !== 'join') throw new HttpError(400, 'action must be create or join')
       let networkName = '', networkId = null, inviteId = null
+      let agentId = null, companyName = null
       if (action === 'create') {
+        agentId = assertId(body.agentId, 'agentId')
+        companyName = text(body.companyName, 100, 'companyName')
         networkName = text(body.networkName, 100, 'networkName')
-      } else {
+      } else if (action === 'join') {
+        agentId = assertId(body.agentId, 'agentId')
+        companyName = text(body.companyName, 100, 'companyName')
         const inviteCode = text(body.inviteCode, 200, 'inviteCode')
         const inviteDigest = digest(inviteCode)
         let found = null
@@ -451,12 +467,19 @@ export function createGateway(options = {}) {
         }
         if (!found) throw new HttpError(410, '邀请码无效、已使用或已过期')
         networkId = found.network.id; inviteId = found.invite.id
-      }
+      } else if (action === 'login') {
+        if (body.networkId !== undefined && body.networkId !== null && body.networkId !== '') {
+          networkId = assertId(body.networkId, 'networkId', /^net_[a-f0-9]{8,32}$/)
+          if (!networkById(networkId)) throw new HttpError(404, 'network not found')
+        } else if (state.networks.length === 0) throw new HttpError(409, '尚未创建任何 Context 网络')
+        else if (state.networks.length === 1) networkId = state.networks[0].id
+        else throw new HttpError(400, '存在多个网络，请先选择 networkId')
+      } else throw new HttpError(400, 'action must be create, join or login')
       if (flows.size > 500) throw new HttpError(429, 'too many pending authorization flows')
       const flow = { id: `flow_${randomBytes(18).toString('hex')}`, userCode: randomInt(0, 0xffffffff).toString(16).toUpperCase().padStart(8, '0'), status: 'pending', action, networkName, networkId, inviteId, agentId, companyName, createdAt: Date.now(), expiresAt: Date.now() + FLOW_TTL_MS }
       flows.set(flow.id, flow)
       const verificationUrl = devAuth ? `${requestBase(req)}/auth/dev/${flow.id}` : feishuAuthorizationUrl(flow)
-      return json(res, 200, { ok: true, flowId: flow.id, action, networkName: flow.networkName || null, userCode: flow.userCode, verificationUrl, expiresIn: FLOW_TTL_MS / 1000, pollIntervalSec: 2, provider: devAuth ? 'feishu-dev' : 'feishu' })
+      return json(res, 200, { ok: true, flowId: flow.id, action, networkName: flow.networkName || null, networkId: flow.networkId || null, userCode: flow.userCode, verificationUrl, expiresIn: FLOW_TTL_MS / 1000, pollIntervalSec: 2, provider: devAuth ? 'feishu-dev' : 'feishu' })
     }
     if (method === 'GET' && pathname === '/v1/auth/feishu/poll') {
       const flow = flows.get(url.searchParams.get('flowId') || '')
@@ -469,6 +492,15 @@ export function createGateway(options = {}) {
         return json(res, 200, { ok: true, status: 'approved', token: flow.issuedToken, member: member ? publicMember(member, network) : null, owner: owner ? publicMember(owner, network) : null, network: network ? publicNetwork(network) : null, authMethod: member?.verifiedBy || null })
       }
       return json(res, 200, { ok: true, status: flow.expiresAt < Date.now() ? 'expired' : 'pending', expiresIn: Math.max(0, Math.ceil((flow.expiresAt - Date.now()) / 1000)) })
+    }
+    if (method === 'GET' && pathname === '/v1/auth/feishu/login/poll') {
+      const flow = flows.get(url.searchParams.get('flowId') || '')
+      if (!flow || flow.action !== 'login') return json(res, 200, { ok: true, status: 'expired' })
+      if (flow.status !== 'approved') return json(res, 200, { ok: true, status: flow.expiresAt < Date.now() ? 'expired' : 'pending', expiresIn: Math.max(0, Math.ceil((flow.expiresAt - Date.now()) / 1000)) })
+      const network = networkById(flow.networkId)
+      const person = network ? memberById(network, flow.memberId) : null
+      if (!network || !person) return json(res, 200, { ok: true, status: 'expired' })
+      return json(res, 200, { ok: true, status: 'approved', token: flow.issuedToken, person: publicMember(person, network), network: publicNetwork(network), authMethod: person.verifiedBy || null })
     }
     let match = pathname.match(/^\/auth\/dev\/(flow_[a-f0-9]+)$/)
     if (match && method === 'GET') {
@@ -483,7 +515,7 @@ export function createGateway(options = {}) {
       const flow = flows.get(match[1])
       if (!flow) return html(res, 410, '<!doctype html><meta charset="utf-8"><p>授权流程不存在或已过期，请回到 DSH 重新发起。</p>')
       const form = await readFormOrJson(req)
-      await approveFlow(flow, { name: form.displayName, subject: flow.action === 'device' ? (form.subject || `dev-${flow.deviceId}`) : `dev-${flow.agentId}`, provider: 'feishu-dev' })
+      await approveFlow(flow, { name: form.displayName, subject: flow.action === 'device' ? (form.subject || `dev-${flow.deviceId}`) : flow.action === 'login' ? (form.subject || `dev-login-${flow.id}`) : `dev-${flow.agentId}`, provider: 'feishu-dev' })
       return html(res, 200, '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Context 网络 · 已授权</title><style>body{font-family:-apple-system,sans-serif;max-width:560px;margin:80px auto;padding:0 24px;color:#17212b}main{background:#e9f8ef;border:1px solid #a8dbbb;border-radius:16px;padding:28px}</style><main><h1>开发模式身份确认完成</h1><p>请回到 DSH 智能公司，在「Context 网络」标签等待自动入网完成。</p></main></html>')
     }
     if (pathname === '/auth/feishu/callback' && method === 'GET') {
@@ -813,7 +845,8 @@ export function createGateway(options = {}) {
       return json(res, 200, { ok: true, notification })
     }
     if (pathname === '/v1/passport/pairing-code' && method === 'POST') {
-      const ownerHuman = member.kind === 'human' ? member : memberById(network, member.ownerHumanId)
+      if (member.kind !== 'organization') throw new HttpError(403, 'organization bearer required for pairing codes')
+      const ownerHuman = memberById(network, member.ownerHumanId)
       if (!ownerHuman) throw new HttpError(409, 'no verified human owner')
       const body = await readJson(req, 1024)
       const label = text(body.label, 60, 'label', false) || 'AI Passport'
