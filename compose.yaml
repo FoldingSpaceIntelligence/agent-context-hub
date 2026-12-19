@@ -12,7 +12,7 @@ services:
       GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:?Set GATEWAY_PUBLIC_URL to this service's public HTTPS origin}
       FEISHU_APP_ID: ${FEISHU_APP_ID:-}
       FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
-      FEISHU_OAUTH_SCOPE: ${FEISHU_OAUTH_SCOPE:-user_profile}
+      FEISHU_OAUTH_SCOPE: ${FEISHU_OAUTH_SCOPE:-}
     expose:
       - "8787"
     volumes:

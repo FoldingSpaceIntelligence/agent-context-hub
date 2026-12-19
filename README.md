@@ -29,9 +29,9 @@ The same person is matched by Feishu identity inside a network. A person can hav
 The repository contains a self-contained `Dockerfile` and `compose.yaml` with **no company domain, IP, token or Feishu secret**.
 
 1. Create a Docker Compose application from this repository (`compose.yaml`, container port `8787`). Plain `docker compose up -d --build` works if an external `dokploy-network` exists; remove the external network if not using Dokploy.
-2. Set in the deployment platform's secret manager, never Git: `GATEWAY_PUBLIC_URL` (public HTTPS origin), `FEISHU_APP_ID`, `FEISHU_APP_SECRET`; optional `FEISHU_OAUTH_SCOPE=user_profile` and `NODE_IMAGE` build arg for a registry mirror. Persist volume `gateway-data` at `/data`. Route HTTPS to container port `8787`.
+2. Set in the deployment platform's secret manager, never Git: `GATEWAY_PUBLIC_URL` (public HTTPS origin), `FEISHU_APP_ID`, `FEISHU_APP_SECRET`; optional `NODE_IMAGE` build arg for a registry mirror. Persist volume `gateway-data` at `/data`. Route HTTPS to container port `8787`. Leave `FEISHU_OAUTH_SCOPE` empty by default: the OAuth user-info endpoint needs no additional scope. Only set it to an approved scope key (for example `offline_access`) when you intentionally need incremental access. Do not use `user_profile`; Feishu rejects it with error 20043.
 3. Register `<GATEWAY_PUBLIC_URL>/auth/feishu/callback` in the Feishu self-built app's redirect URLs and publish the app/scopes.
-4. Check `GET <GATEWAY_PUBLIC_URL>/v1/health`: expect `ok:true`, `version:"0.4.0"`, `auth.mode:"feishu-oauth"`.
+4. Check `GET <GATEWAY_PUBLIC_URL>/v1/health`: expect `ok:true`, `version:"0.4.1"`, `auth.mode:"feishu-oauth"`.
 
 The image runs non-root UID 65532, exposes only the internal port, has a `/v1/health` healthcheck and persists state in the named volume. The reference server is a single Node.js process with one JSON state file; use a proper database, rate limiting, audit, backup and a secret manager for public multi-tenant production.
 

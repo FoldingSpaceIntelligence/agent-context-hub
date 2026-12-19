@@ -14,7 +14,7 @@ import path from 'node:path'
 import { randomBytes, randomInt, createHash, timingSafeEqual } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
-export const VERSION = '0.4.0'
+export const VERSION = '0.4.1'
 export const CONTEXT_KINDS = new Set(['profile', 'need', 'offer', 'capability', 'decision', 'update', 'question', 'answer', 'resource'])
 export const LINK_RELATIONS = new Set(['collaborates_with', 'depends_on', 'shares_context_with', 'can_help'])
 export const NOTIFICATION_KINDS = new Set(['approval', 'todo'])
@@ -214,7 +214,7 @@ export function createGateway(options = {}) {
   const feishu = {
     appId: String(options.feishu?.appId || ''),
     appSecret: String(options.feishu?.appSecret || ''),
-    scope: String(options.feishu?.scope || 'user_profile'),
+    scope: String(options.feishu?.scope || ''),
     authorizeUrl: String(options.feishu?.authorizeUrl || 'https://accounts.feishu.cn/open-apis/authen/v1/authorize'),
     tokenUrl: String(options.feishu?.tokenUrl || 'https://open.feishu.cn/open-apis/authen/v2/oauth/token'),
     userInfoUrl: String(options.feishu?.userInfoUrl || 'https://open.feishu.cn/open-apis/authen/v1/user_info'),
@@ -408,7 +408,7 @@ export function createGateway(options = {}) {
     url.searchParams.set('client_id', feishu.appId)
     url.searchParams.set('redirect_uri', redirectUri)
     url.searchParams.set('state', flow.id)
-    url.searchParams.set('scope', feishu.scope)
+    if (feishu.scope) url.searchParams.set('scope', feishu.scope)
     return String(url)
   }
 
@@ -948,7 +948,7 @@ function parseCli(argv) {
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = parseCli(process.argv.slice(2))
-  const feishu = { appId: process.env.FEISHU_APP_ID || '', appSecret: process.env.FEISHU_APP_SECRET || '', scope: process.env.FEISHU_OAUTH_SCOPE || 'user_profile', authorizeUrl: process.env.FEISHU_AUTHORIZE_URL || undefined, tokenUrl: process.env.FEISHU_TOKEN_URL || undefined, userInfoUrl: process.env.FEISHU_USERINFO_URL || undefined }
+  const feishu = { appId: process.env.FEISHU_APP_ID || '', appSecret: process.env.FEISHU_APP_SECRET || '', scope: process.env.FEISHU_OAUTH_SCOPE || '', authorizeUrl: process.env.FEISHU_AUTHORIZE_URL || undefined, tokenUrl: process.env.FEISHU_TOKEN_URL || undefined, userInfoUrl: process.env.FEISHU_USERINFO_URL || undefined }
   const publicBaseUrl = process.env.GATEWAY_PUBLIC_URL || `http://127.0.0.1:${args.port}`
   const gateway = createGateway({ ...args, publicBaseUrl, feishu, dataFile: args.dataFile || process.env.GATEWAY_DATA_FILE })
   const address = await gateway.listen(args.port, args.host)
