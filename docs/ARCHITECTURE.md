@@ -104,6 +104,12 @@ Input:
 
 This separation prevents “sent somewhere” from being conflated with “acknowledged on the badge” or “sent in Feishu”.
 
+## AI Passport inbox contract
+
+The badge-facing API is `GET /v1/passport/notifications` with a device bearer. It returns the hub's ordinary notification objects, including `id`, `kind`, `title`, `body`, `createdAt`, `status` and per-channel `deliveries`. The firmware inbox model can consume that response directly (unknown envelope fields such as `ok` and `deviceId` are ignored); a future network adapter may add optional `network`/`company`/`person` display context from enrollment.
+
+The first firmware page consumes a bounded snapshot with at most 32 notifications and short field limits. It currently accepts printable ASCII only and rejects other bytes without replacing the previous snapshot, because the baseline firmware has no CJK font asset. Chinese hub notifications therefore require a dedicated licensed font/width integration before they can be shown on the badge; this is a font/device-rendering task, not a JSON problem.
+
 ## API / authorization summary
 
 Company bearer tokens have scopes granted at join. Creator organization tokens also have `network:admin`. Organization-management endpoints require an organization token with `networkRole:admin` and `network:admin`.
