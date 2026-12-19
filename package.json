@@ -1,0 +1,15 @@
+{
+  "name": "@foldingspaceintelligence/agent-context-hub",
+  "version": "0.3.0",
+  "private": true,
+  "type": "module",
+  "description": "Agent Context Hub: networks, organization graph, Feishu identities, bots, passports and notification channel queues for Agent Companies.",
+  "license": "MIT",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

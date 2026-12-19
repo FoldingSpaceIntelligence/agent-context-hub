@@ -1,0 +1,40 @@
+services:
+  agent-context-hub:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine}
+    restart: unless-stopped
+    environment:
+      PORT: "8787"
+      HOST: "0.0.0.0"
+      GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:?Set GATEWAY_PUBLIC_URL to this service's public HTTPS origin}
+      FEISHU_APP_ID: ${FEISHU_APP_ID:?Set the Feishu self-built app id}
+      FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:?Set the Feishu app secret in the platform secret store}
+      FEISHU_OAUTH_SCOPE: ${FEISHU_OAUTH_SCOPE:-user_profile}
+    expose:
+      - "8787"
+    volumes:
+      - gateway-data:/data
+    networks:
+      - dokploy-network
+    labels:
+      - traefik.docker.network=dokploy-network
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8787/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 5s
+
+volumes:
+  gateway-data:
+
+networks:
+  dokploy-network:
+    external: true
