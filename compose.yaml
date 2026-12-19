@@ -10,8 +10,8 @@ services:
       PORT: "8787"
       HOST: "0.0.0.0"
       GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:?Set GATEWAY_PUBLIC_URL to this service's public HTTPS origin}
-      FEISHU_APP_ID: ${FEISHU_APP_ID:?Set the Feishu self-built app id}
-      FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:?Set the Feishu app secret in the platform secret store}
+      FEISHU_APP_ID: ${FEISHU_APP_ID:-}
+      FEISHU_APP_SECRET: ${FEISHU_APP_SECRET:-}
       FEISHU_OAUTH_SCOPE: ${FEISHU_OAUTH_SCOPE:-user_profile}
     expose:
       - "8787"

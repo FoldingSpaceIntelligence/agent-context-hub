@@ -1,0 +1,82 @@
+name: Deploy Agent Context Hub
+
+# Runs on the organisation's trusted self-hosted runner on the Guangzhou
+# deployment host. No fork/pull-request event can run this workflow.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'server.mjs'
+      - 'package.json'
+      - 'Dockerfile'
+      - 'compose.yaml'
+      - '.github/workflows/deploy.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: agent-context-hub-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: [self-hosted, mooting]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the Dokploy host prerequisites
+        run: |
+          set -eu
+          command -v docker >/dev/null 2>&1 || { echo 'docker CLI is not available on this runner'; exit 1; }
+          docker info >/dev/null 2>&1 || { echo 'the runner cannot access the Docker daemon'; exit 1; }
+          docker compose version >/dev/null 2>&1 || { echo 'docker compose is not available'; exit 1; }
+          docker network inspect dokploy-network >/dev/null 2>&1 || { echo 'the Dokploy network is not present on this host'; exit 1; }
+
+      - name: Build and deploy on the Dokploy host network
+        env:
+          HUB_DOMAIN: ${{ secrets.HUB_DOMAIN }}
+          GATEWAY_PUBLIC_URL: ${{ secrets.GATEWAY_PUBLIC_URL }}
+          FEISHU_APP_ID: ${{ secrets.FEISHU_APP_ID }}
+          FEISHU_APP_SECRET: ${{ secrets.FEISHU_APP_SECRET }}
+        run: |
+          set -euo pipefail
+          test -n "$HUB_DOMAIN" || { echo 'HUB_DOMAIN secret is missing'; exit 1; }
+          test -n "$GATEWAY_PUBLIC_URL" || { echo 'GATEWAY_PUBLIC_URL secret is missing'; exit 1; }
+          export FEISHU_APP_ID="${FEISHU_APP_ID:-}"
+          export FEISHU_APP_SECRET="${FEISHU_APP_SECRET:-}"
+          if [ -z "$FEISHU_APP_ID" ] || [ -z "$FEISHU_APP_SECRET" ]; then
+            echo '::warning::Feishu OAuth secrets are not configured yet; the hub will be online but login will remain unavailable until they are added.'
+          fi
+
+          # The host-specific Traefik route is generated here from encrypted
+          # GitHub secrets and never committed to this public repository.
+          cat > compose.deploy.yml <<EOF
+          services:
+            agent-context-hub:
+              labels:
+                - "traefik.enable=true"
+                - "traefik.docker.network=dokploy-network"
+                - "traefik.http.routers.agent-context-hub.rule=Host(\`${HUB_DOMAIN}\`)"
+                - "traefik.http.routers.agent-context-hub.entrypoints=websecure"
+                - "traefik.http.routers.agent-context-hub.tls.certresolver=letsencrypt"
+                - "traefik.http.services.agent-context-hub.loadbalancer.server.port=8787"
+          EOF
+
+          docker compose -f compose.yaml -f compose.deploy.yml up -d --build --remove-orphans
+          docker compose -f compose.yaml -f compose.deploy.yml ps
+          rm -f compose.deploy.yml
+
+      - name: Verify public health endpoint
+        run: |
+          set -eu
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -fsS --max-time 8 "${{ secrets.GATEWAY_PUBLIC_URL }}/v1/health"; then
+              exit 0
+            fi
+            sleep 3
+          done
+          echo 'health check did not become ready in time'
+          exit 1
